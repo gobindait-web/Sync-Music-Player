@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sync Music Player</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1020;--card:#171d31;--muted:#aab4ca;--accent:#8b7cff;--good:#3ddc97}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#20274a,var(--bg) 55%);font:16px system-ui,Arial;color:#f7f8ff;min-height:100vh;padding:22px}
+main{max-width:760px;margin:auto}.hero{text-align:center;padding:18px 0 24px}.hero .disc{font-size:42px}.hero h1{margin:5px 0;font-size:30px}.hero p{color:var(--muted);margin:4px}
+.card{background:var(--card);border:1px solid #303957;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 12px 35px #0003}
+h2{font-size:19px;margin:0 0 12px}button,.filebtn{border:0;border-radius:12px;padding:12px 16px;background:var(--accent);color:white;font-weight:700;font-size:15px;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#303957}.green{background:#168b65}.danger{background:#a84459}input[type=text]{width:100%;padding:13px;border-radius:11px;border:1px solid #46506f;background:#0e1427;color:white;font-size:17px;letter-spacing:2px;text-transform:uppercase}
+input[type=file]{display:none}.row{display:flex;gap:9px;flex-wrap:wrap}.row>*{flex:1}.status{color:var(--muted);font-size:14px;line-height:1.5}.code{font-size:28px;letter-spacing:5px;font-weight:800;color:#c9c2ff;text-align:center;padding:10px}.hidden{display:none!important}.track{font-weight:700;overflow-wrap:anywhere}.progress{height:7px;background:#303957;border-radius:8px;overflow:hidden;margin:12px 0}.bar{height:100%;width:0;background:var(--good)}input[type=range]{width:100%;accent-color:var(--accent)}#qr{background:white;padding:10px;border-radius:12px;width:max-content;margin:12px auto}
+.small{font-size:12px;color:var(--muted)}.pill{display:inline-block;padding:4px 9px;border-radius:30px;background:#26314a;color:#c8d0e5;font-size:12px}.warning{border-left:3px solid #e4b65c;padding:9px 12px;background:#332b1c;color:#f5dfb5;border-radius:7px;font-size:13px;line-height:1.5}
+#peers{display:flex;gap:7px;flex-wrap:wrap}.peer{background:#26314a;border-radius:20px;padding:6px 10px;font-size:13px}
+@media(max-width:520px){body{padding:12px}.card{padding:15px}.hero h1{font-size:25px}.row button{min-width:110px}}
+</style>
+</head>
+<body>
+<main>
+ <header class="hero"><div class="disc">🎧</div><h1>Sync Music Player</h1><p>একটি গান · একাধিক ফোন · একসঙ্গে শুনুন</p></header>
+ <section class="card">
+  <h2>১. Room তৈরি করুন অথবা Join করুন</h2>
+  <div class="row"><button id="create" class="green">＋ নতুন Room তৈরি</button></div>
+  <p class="small">অন্য ফোনে একই ওয়েব অ্যাপ খুলে Room Code লিখুন, অথবা QR স্ক্যান করুন।</p>
+  <div id="roomBox" class="hidden">
+   <div class="code" id="roomCode">------</div>
+   <div class="row"><button id="copy" class="secondary">Code কপি</button><button id="share" class="secondary">লিংক Share</button></div>
+   <div id="qr"></div>
+  </div>
+  <div style="height:12px"></div>
+  <div class="row"><input id="joinCode" type="text" maxlength="6" placeholder="৬ অক্ষরের Room Code"><button id="join" class="secondary">Join করুন</button></div>
+  <p id="connection" class="status">এখনও কোনো Room-এ যুক্ত হননি।</p>
+ </section>
+ <section class="card">
+  <h2>২. গান Upload করুন</h2>
+  <label class="filebtn" for="audioFile">🎵 গান বেছে নিন</label><input id="audioFile" type="file" accept="audio/*">
+  <p id="fileName" class="status">Room-এর Host একটি অডিও ফাইল নির্বাচন করবেন।</p>
+  <div class="warning">Host-এর ফোনে গানটি থাকবে এবং সেখান থেকে অন্য ফোনে পাঠানো হবে। বড় ফাইল পাঠাতে সময় লাগতে পারে। স্ক্রিন খোলা রাখুন এবং ফোনের Auto-Lock বন্ধ রাখুন।</div>
+ </section>
+ <section class="card">
+  <h2>৩. Music Player</h2>
+  <div id="track" class="track">কোনো গান লোড হয়নি</div>
+  <div class="progress"><div id="bar" class="bar"></div></div>
+  <input id="seek" type="range" min="0" max="1000" value="0">
+  <div class="row" style="margin-top:12px"><button id="play" disabled>▶ Play</button><button id="pause" class="secondary" disabled>Ⅱ Pause</button><button id="stop" class="secondary" disabled>■ Stop</button></div>
+  <audio id="audio" preload="auto" style="width:100%;margin-top:14px"></audio>
+  <p class="status">যে কোনো যুক্ত ফোনের Play/Pause/Seek অন্য সব ফোনে Sync হবে।</p>
+ </section>
+ <section class="card">
+  <h2>Room Members <span class="pill" id="count">0</span></h2><div id="peers"><span class="status">কেউ যুক্ত নেই</span></div>
+  <p class="small" id="role">Role: —</p>
+ </section>
+ <p class="small">নোট: এটি পরীক্ষামূলক peer-to-peer সংস্করণ। ইন্টারনেট সংযোগ ও ব্রাউজারের অনুমতি প্রয়োজন।</p>
+</main>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(()=> {
+ const $=id=>document.getElementById(id);
+ const audio=$('audio'); let peer=null, host=false, room='', hostConn=null, conns=new Map(), file=null, fileUrl=null, isApplying=false, lastSeek=0, peers=new Set();
+ const setStatus=t=>$('connection').textContent=t;
+ const cleanCode=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+ const rand=()=>Math.random().toString(36).slice(2,8).toUpperCase();
+ function setRole(){ $('role').textContent='Role: '+(host?'Host (গান পাঠাবেন)':'Listener / Member'); }
+ function showRoom(){ $('roomBox').classList.remove('hidden'); $('roomCode').textContent=room; $('qr').innerHTML=''; if(window.QRCode) new QRCode($('qr'),{text:location.href.split('?')[0]+'?room='+room,width:150,height:150});}
+ function updateMembers(){ $('count').textContent=peers.size+(host?1:0); $('peers').innerHTML=''; if(host)$('peers').append(Object.assign(document.createElement('span'),{className:'peer',textContent:'👑 Host (You)'})); peers.forEach(p=>$('peers').append(Object.assign(document.createElement('span'),{className:'peer',textContent:'📱 '+p.slice(0,8)}))); }
+ function connectPeer(id){peer=new Peer(id,{debug:0}); peer.on('open',()=>{setStatus('Room তৈরি হয়েছে। অন্য ফোনকে Code/QR দিন।');}); peer.on('connection',c=>{conns.set(c.peer,c); peers.add(c.peer); updateMembers(); c.on('data',d=>onHostData(c,d)); c.on('close',()=>{conns.delete(c.peer);peers.delete(c.peer);updateMembers();}); c.on('error',e=>setStatus('Connection error: '+e.type));}); peer.on('error',e=>setStatus('Peer error: '+e.type+' — নতুন Room তৈরি করে চেষ্টা করুন।')); }
+ function sendAll(data){conns.forEach(c=>{if(c.open)c.send(data);});}
+ function createRoom(){ if(peer)peer.destroy(); host=true;room=rand();connectPeer(room);showRoom();setRole();updateMembers(); }
+ function joinRoom(code){code=cleanCode(code);if(code.length!==6){setStatus('৬ অক্ষরের সঠিক Room Code দিন।');return;} if(peer)peer.destroy();host=false;room=code;peer=new Peer(undefined,{debug:0});peer.on('open',()=>{hostConn=peer.connect(room,{reliable:true});hostConn.on('open',()=>{setStatus('Room-এ যুক্ত হয়েছেন। Host-এর গান আসার অপেক্ষা করুন।');hostConn.send({type:'hello',name:'Listener'});});hostConn.on('data',onMemberData);hostConn.on('close',()=>setStatus('Host-এর সংযোগ বিচ্ছিন্ন হয়েছে।'));hostConn.on('error',()=>setStatus('যোগাযোগ হয়নি। Code পরীক্ষা করে আবার Join করুন।'));});peer.on('error',e=>setStatus('Join করা যায়নি: '+e.type));showRoom();setRole(); }
+ function onHostData(c,d){if(!d||!d.type)return;if(d.type==='hello'){c.send({type:'members',ids:[...peers]});if(file){c.send({type:'track',name:file.name,size:file.size});sendFile(c);}}else if(d.type==='control'){if(d.action==='play')hostPlay(d.time);if(d.action==='pause')hostPause();if(d.action==='seek')hostSeek(d.time);if(d.action==='stop')hostStop();}}
+ function onMemberData(d){if(!d||!d.type)return;
+  if(d.type==='track'){ $('track').textContent='📥 গান আসছে: '+d.name; }
+  if(d.type==='file-start'){incoming={name:d.name,size:d.size,chunks:[],received:0};setStatus('গান ডাউনলোড হচ্ছে…');}
+  if(d.type==='file-chunk'&&incoming){incoming.chunks.push(d.data);incoming.received+=d.data.byteLength;$('fileName').textContent='Received '+Math.round(incoming.received/incoming.size*100)+'%';}
+  if(d.type==='file-end'&&incoming){const blob=new Blob(incoming.chunks,{type:d.mime||'audio/mpeg'});loadAudio(blob,incoming.name);incoming=null;setStatus('গান প্রস্তুত। Play চাপুন।');}
+  if(d.type==='cmd'){isApplying=true;if(d.action==='play'){audio.currentTime=d.time||0;audio.play().catch(()=>{});}if(d.action==='pause')audio.pause();if(d.action==='seek')audio.currentTime=d.time||0;if(d.action==='stop'){audio.pause();audio.currentTime=0;}setTimeout(()=>isApplying=false,300);}
+ }
+ let incoming=null;
+ async function sendFile(c){if(!file||!c.open)return;c.send({type:'file-start',name:file.name,size:file.size});const chunkSize=48*1024;for(let i=0;i<file.size;i+=chunkSize){const ab=await file.slice(i,i+chunkSize).arrayBuffer();while(c.dataChannel&&c.dataChannel.bufferedAmount>512*1024) await new Promise(r=>setTimeout(r,30));c.send({type:'file-chunk',data:ab});}c.send({type:'file-end',mime:file.type});}
+ function loadAudio(blob,name){if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=URL.createObjectURL(blob);audio.src=fileUrl;$('track').textContent='🎵 '+name;$('play').disabled=$('pause').disabled=$('stop').disabled=false;}
+ function hostPlay(t=audio.currentTime){audio.currentTime=t;audio.play().catch(()=>{});sendAll({type:'cmd',action:'play',time:t+0.35});}
+ function hostPause(){audio.pause();sendAll({type:'cmd',action:'pause'});}
+ function hostSeek(t){audio.currentTime=t;sendAll({type:'cmd',action:'seek',time:t});}
+ function hostStop(){audio.pause();audio.currentTime=0;sendAll({type:'cmd',action:'stop'});}
+ function memberControl(action,time){if(host){if(action==='play')hostPlay(time);if(action==='pause')hostPause();if(action==='seek')hostSeek(time);if(action==='stop')hostStop();}else if(hostConn&&hostConn.open)hostConn.send({type:'control',action,time});}
+ $('create').onclick=createRoom;
+ $('join').onclick=()=>joinRoom($('joinCode').value);
+ $('copy').onclick=()=>navigator.clipboard?.writeText(room).then(()=>setStatus('Room Code কপি হয়েছে।')).catch(()=>setStatus('Code: '+room));
+ $('share').onclick=()=>{const url=location.href.split('?')[0]+'?room='+room;if(navigator.share)navigator.share({title:'Sync Music Room',text:'এই Room-এ Join করো: '+room,url});else navigator.clipboard?.writeText(url);};
+ $('audioFile').onchange=async e=>{if(!host){setStatus('শুধু Host গান Upload করতে পারবেন।');return;}file=e.target.files[0];if(!file)return;$('fileName').textContent=file.name+' ('+(file.size/1024/1024).toFixed(1)+' MB)';loadAudio(file,file.name);sendAll({type:'track',name:file.name,size:file.size});for(const c of conns.values())await sendFile(c);setStatus('গান যুক্ত হয়েছে। অন্য ফোনে পাঠানো সম্পন্ন হলে তারা শুনতে পারবে।');};
+ $('play').onclick=()=>memberControl('play',audio.currentTime);
+ $('pause').onclick=()=>memberControl('pause');
+ $('stop').onclick=()=>memberControl('stop');
+ $('seek').oninput=()=>{if(audio.duration){const t=Number($('seek').value)/1000*audio.duration;audio.currentTime=t;memberControl('seek',t);}};
+ audio.ontimeupdate=()=>{if(!audio.duration)return;$('seek').value=audio.currentTime/audio.duration*1000;$('bar').style.width=(audio.currentTime/audio.duration*100)+'%';};
+ audio.onplay=()=>{if(!isApplying&&!host){}};
+ const params=new URLSearchParams(location.search);if(params.get('room')){$('joinCode').value=cleanCode(params.get('room'));}
+ window.addEventListener('beforeunload',()=>{if(peer)peer.destroy();if(fileUrl)URL.revokeObjectURL(fileUrl);});
+})();
+</script>
+</body></html>
