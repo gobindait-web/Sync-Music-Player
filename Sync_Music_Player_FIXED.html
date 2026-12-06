@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sync Music Player</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:18px;background:#0d1224;color:#f6f7ff;font:16px system-ui,Arial}main{max-width:720px;margin:auto}.head{text-align:center;padding:18px 0}.head .i{font-size:42px}.head h1{margin:5px}.muted{color:#aab4ca;font-size:14px}.card{background:#19213a;border:1px solid #35405e;border-radius:17px;padding:17px;margin:14px 0}h2{font-size:19px;margin:0 0 12px}button,.file{background:#7968ef;color:white;border:0;border-radius:11px;padding:12px 15px;font-weight:700;font-size:15px;cursor:pointer;display:inline-block}button.alt{background:#34415f}button:disabled{opacity:.4}input[type=text]{width:100%;min-width:0;background:#0e1529;color:white;border:1px solid #526080;padding:13px;border-radius:10px;font-size:17px;letter-spacing:3px;text-transform:uppercase}input[type=file]{display:none}.row{display:flex;gap:9px;flex-wrap:wrap}.row>*{flex:1}.code{text-align:center;font-size:28px;letter-spacing:6px;font-weight:800;color:#c9c2ff;margin:10px}.hidden{display:none!important}.status{padding:10px 12px;background:#10182c;border-radius:9px;line-height:1.5;overflow-wrap:anywhere}.warning{background:#342b1c;color:#ffe2a5;border-left:3px solid #e2b35a;padding:10px;border-radius:8px;font-size:13px;line-height:1.5}.track{font-weight:700;overflow-wrap:anywhere;margin:10px 0}audio{width:100%;margin:10px 0}input[type=range]{width:100%;accent-color:#8c7cff}#qr{background:white;padding:8px;width:max-content;margin:12px auto;border-radius:8px}#members span{display:inline-block;background:#2b3857;padding:6px 10px;border-radius:20px;margin:3px;font-size:13px}
+</style>
+</head>
+<body><main>
+<header class="head"><div class="i">🎧</div><h1>Sync Music Player</h1><div class="muted">একটি গান · একাধিক ফোন · একসঙ্গে শুনুন</div></header>
+<section class="card"><h2>১. Room তৈরি / Join</h2>
+<div class="row"><button id="create">＋ Create Room</button></div>
+<div id="roomArea" class="hidden"><div class="code" id="code">------</div><div class="row"><button class="alt" id="copy">Code কপি</button><button class="alt" id="share">Share Link</button></div><div id="qr"></div></div>
+<div style="height:12px"></div><div class="row"><input id="joinCode" maxlength="6" placeholder="৬ অক্ষরের Code"><button class="alt" id="join">Join Room</button></div>
+<p class="status" id="status">প্রথমে ইন্টারনেট চালু রাখুন, তারপর Create Room চাপুন।</p>
+</section>
+<section class="card"><h2>২. গান Upload</h2><label class="file" for="song">🎵 গান বেছে নিন</label><input id="song" type="file" accept="audio/*"><p class="muted" id="fileInfo">শুধু Host গান Upload করবেন।</p><div class="warning">এই অ্যাপ চালাতে দুই ফোনেই ইন্টারনেট লাগবে। HTML ফাইলটি শুধু আপনার ডিভাইসে খুললে অন্য ফোন নিজে থেকে যুক্ত হবে না—ফাইলটি HTTPS ওয়েবসাইটে প্রকাশ করতে হবে।</div></section>
+<section class="card"><h2>৩. Player</h2><div class="track" id="track">এখনও গান লোড হয়নি</div><audio id="audio" preload="auto"></audio><input id="seek" type="range" min="0" max="1000" value="0"><div class="row"><button id="play" disabled>▶ Play</button><button id="pause" class="alt" disabled>Ⅱ Pause</button><button id="stop" class="alt" disabled>■ Stop</button></div></section>
+<section class="card"><h2>Room Members</h2><div id="members" class="muted">কেউ যুক্ত নেই</div><p class="muted" id="role">Role: —</p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let peer=null,host=false,room='',hostConn=null,connections=new Map(),memberNames=new Set(),audioUrl=null,selectedFile=null,incoming=null,applying=false;
+const say=t=>$('status').textContent=t;
+const clean=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+function role(){ $('role').textContent='Role: '+(host?'Host':'Member');}
+function refreshMembers(){ $('members').innerHTML='';if(host){let x=document.createElement('span');x.textContent='👑 Host (You)';$('members').append(x)}memberNames.forEach(n=>{let x=document.createElement('span');x.textContent='📱 '+n;$('members').append(x)});if(!host&&!memberNames.size)$('members').textContent='কেউ যুক্ত নেই';}
+function roomShown(){ $('roomArea').classList.remove('hidden');$('code').textContent=room;$('qr').innerHTML='';if(window.QRCode){new QRCode($('qr'),{text:location.href.split('?')[0]+'?room='+room,width:148,height:148});}}
+function loadTrack(blob,name){if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(blob);$('audio').src=audioUrl;$('track').textContent='🎵 '+name;$('play').disabled=$('pause').disabled=$('stop').disabled=false;}
+function sendAll(obj){for(const c of connections.values()){if(c.open){try{c.send(obj)}catch(e){say('পাঠাতে সমস্যা: '+e.message)}}}}
+function renderCmd(action,time){applying=true;const a=$('audio');if(action==='play'){a.currentTime=time||0;a.play().catch(()=>say('এই ফোনে Play অনুমতি দিন।'))}else if(action==='pause')a.pause();else if(action==='stop'){a.pause();a.currentTime=0}else if(action==='seek')a.currentTime=time||0;setTimeout(()=>applying=false,500);}
+function hostAction(action,time){const a=$('audio');if(action==='play'){a.currentTime=time||a.currentTime;a.play().catch(()=>say('Play চালু করতে আবার Play চাপুন।'));sendAll({type:'cmd',action:'play',time:(time||a.currentTime)+0.25})}if(action==='pause'){a.pause();sendAll({type:'cmd',action:'pause'})}if(action==='stop'){a.pause();a.currentTime=0;sendAll({type:'cmd',action:'stop'})}if(action==='seek'){a.currentTime=time;sendAll({type:'cmd',action:'seek',time})}}
+function control(action,time){if(host)hostAction(action,time);else if(hostConn&&hostConn.open)hostConn.send({type:'control',action,time});else say('আগে একটি Room-এ Join করুন।')}
+async function sendSong(c){if(!selectedFile||!c.open)return;const f=selectedFile,chunk=32*1024;c.send({type:'file-start',name:f.name,size:f.size,mime:f.type});for(let i=0;i<f.size;i+=chunk){if(!c.open)return;const data=await f.slice(i,i+chunk).arrayBuffer();c.send({type:'file-chunk',data});}c.send({type:'file-end'});}
+function handleHostData(c,d){if(!d)return;if(d.type==='hello'){memberNames.add(c.peer.slice(0,10));refreshMembers();c.send({type:'members',names:[...memberNames]});if(selectedFile)sendSong(c)}else if(d.type==='control'){hostAction(d.action,d.time)}}
+function handleMemberData(d){if(!d)return;const a=$('audio');if(d.type==='members'){memberNames=new Set(d.names||[]);refreshMembers()}else if(d.type==='file-start'){incoming={name:d.name,size:d.size,mime:d.mime,chunks:[],got:0};$('fileInfo').textContent='গান গ্রহণ করা হচ্ছে…'}else if(d.type==='file-chunk'&&incoming){incoming.chunks.push(d.data);incoming.got+=d.data.byteLength;$('fileInfo').textContent='গান গ্রহণ: '+Math.floor(incoming.got/incoming.size*100)+'%'}else if(d.type==='file-end'&&incoming){const blob=new Blob(incoming.chunks,{type:incoming.mime||'audio/mpeg'});loadTrack(blob,incoming.name);incoming=null;$('fileInfo').textContent='গান পাওয়া গেছে। Play চাপুন।';say('গান পাওয়া গেছে। এখন Play করুন।')}else if(d.type==='cmd')renderCmd(d.action,d.time)}
+function startHost(){if(typeof Peer==='undefined'){say('PeerJS লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করে পেজ Reload করুন।');return}if(peer)peer.destroy();host=true;room=clean(Math.random().toString(36).slice(2,8));peer=new Peer(room,{debug:1});role();roomShown();say('Room তৈরি হচ্ছে…');peer.on('open',id=>{room=id;say('Room তৈরি হয়েছে! অন্য ফোনে Code/QR দিয়ে Join করুন।')});peer.on('connection',c=>{connections.set(c.peer,c);c.on('data',d=>handleHostData(c,d));c.on('close',()=>{connections.delete(c.peer);memberNames.delete(c.peer.slice(0,10));refreshMembers()});c.on('error',e=>say('ফোনের সংযোগে সমস্যা: '+e.message))});peer.on('error',e=>say('Room error: '+e.type+'. নতুন Room তৈরি করে চেষ্টা করুন।'))}
+function joinRoom(code){if(typeof Peer==='undefined'){say('PeerJS লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করে Reload করুন।');return}code=clean(code);if(code.length!==6){say('সঠিক ৬ অক্ষরের Room Code লিখুন।');return}if(peer)peer.destroy();host=false;room=code;peer=new Peer(undefined,{debug:1});role();roomShown();say('Room-এ যুক্ত হচ্ছে…');peer.on('open',()=>{hostConn=peer.connect(room,{reliable:true});hostConn.on('open',()=>{say('Room-এ যুক্ত হয়েছেন। Host-এর গান আসার অপেক্ষা করুন।');hostConn.send({type:'hello'})});hostConn.on('data',handleMemberData);hostConn.on('close',()=>say('Host-এর সংযোগ বিচ্ছিন্ন হয়েছে।'));hostConn.on('error',e=>say('Join error: '+e.message))});peer.on('error',e=>say('Join করা যায়নি: '+e.type+'. Code পরীক্ষা করুন।'))}
+$('create').onclick=startHost;$('join').onclick=()=>joinRoom($('joinCode').value);
+$('copy').onclick=()=>{if(navigator.clipboard)navigator.clipboard.writeText(room).then(()=>say('Code কপি হয়েছে: '+room)).catch(()=>say('Room Code: '+room));else say('Room Code: '+room)};
+$('share').onclick=()=>{const url=location.href.split('?')[0]+'?room='+room;if(navigator.share)navigator.share({title:'Sync Music Player',text:'এই Room-এ Join করুন: '+room,url}).catch(()=>{});else if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>say('Join Link কপি হয়েছে।'))};
+$('song').onchange=async e=>{if(!host){say('গান Upload করতে Host হতে হবে।');return}selectedFile=e.target.files[0];if(!selectedFile)return;loadTrack(selectedFile,selectedFile.name);$('fileInfo').textContent=selectedFile.name+' ('+(selectedFile.size/1048576).toFixed(1)+' MB)';say('গান লোড হয়েছে। যুক্ত ফোনে পাঠানো হচ্ছে…');for(const c of connections.values())await sendSong(c);say('গান প্রস্তুত। Play চাপুন।')};
+$('play').onclick=()=>control('play',$('audio').currentTime);$('pause').onclick=()=>control('pause');$('stop').onclick=()=>control('stop');
+$('seek').onchange=()=>{const a=$('audio');if(a.duration)control('seek',Number($('seek').value)/1000*a.duration)};
+$('audio').ontimeupdate=()=>{const a=$('audio');if(a.duration)$('seek').value=a.currentTime/a.duration*1000};
+const params=new URLSearchParams(location.search);if(params.get('room'))$('joinCode').value=clean(params.get('room'));
+window.addEventListener('beforeunload',()=>{if(peer)peer.destroy();if(audioUrl)URL.revokeObjectURL(audioUrl)});
+</script>
+<script>
+(function loadLibs(){
+ const urls=['https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js','https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'];
+ function load(i){if(i>=urls.length){document.getElementById('status').textContent='PeerJS লাইব্রেরি লোড হয়নি। ইন্টারনেট চালু করে Reload করুন।';return}
+ const s=document.createElement('script');s.src=urls[i];s.onload=()=>{if(typeof Peer==='undefined')load(i+1);else document.getElementById('status').textContent='ইন্টারনেট সংযোগ প্রস্তুত। Create Room চাপুন।'};s.onerror=()=>load(i+1);document.head.appendChild(s)}
+ load(0);
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</body></html>
